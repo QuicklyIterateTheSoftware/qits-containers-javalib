@@ -45,9 +45,9 @@ public final class SwarmArgv {
    *
    * <pre>
    * service create --detach --name N --replicas R [--no-resolve-image] [--with-registry-auth]
-   *   (--network A)* (--dns S)* [--restart-condition C] [--init] (--cap-add C)* (--sysctl K=V)*
-   *   (--label L --container-label L)* [health] [update policy] (--env E)* (--mount M)*
-   *   (--publish P)* (--group G)* (--env override)* IMAGE
+   *   (--network A)* (--dns S)* [--restart-condition C] [--init] [--limit-memory M] (--cap-add C)*
+   *   (--sysctl K=V)* (--label L --container-label L)* [health] [update policy] (--env E)*
+   *   (--mount M)* (--publish P)* (--group G)* (--env override)* IMAGE
    * </pre>
    *
    * {@code --detach} always: the caller reads the verdict itself, and without it the CLI blocks on
@@ -86,6 +86,10 @@ public final class SwarmArgv {
     if (spec.init()) {
       argv.add("--init");
     }
+    if (spec.memoryLimit() != null) {
+      argv.add("--limit-memory");
+      argv.add(spec.memoryLimit());
+    }
     pairs(argv, "--cap-add", spec.capAdd());
     pairs(argv, "--sysctl", spec.sysctls());
     for (String label : spec.labels()) {
@@ -122,8 +126,8 @@ public final class SwarmArgv {
    *
    * <pre>
    * service update --detach [--no-resolve-image] --image IMAGE --replicas R [--with-registry-auth]
-   *   (--label-add L --container-label-add L)* [health] [update policy] [--init] (--cap-add C)*
-   *   (--sysctl-add K=V)* (--env-add E)* (--env-add override)*
+   *   (--label-add L --container-label-add L)* [health] [update policy] [--init] [--limit-memory M]
+   *   (--cap-add C)* (--sysctl-add K=V)* (--env-add E)* (--env-add override)*
    *   (--env-rm K)* (--network-rm N)* (--network-add name=N[,alias=A]*)* (--dns-rm S)* (--dns-add S)*
    *   NAME
    * </pre>
@@ -159,6 +163,10 @@ public final class SwarmArgv {
     updatePolicy(argv, spec);
     if (spec.init()) {
       argv.add("--init");
+    }
+    if (spec.memoryLimit() != null) {
+      argv.add("--limit-memory");
+      argv.add(spec.memoryLimit());
     }
     pairs(argv, "--cap-add", spec.capAdd());
     pairs(argv, "--sysctl-add", spec.sysctls());

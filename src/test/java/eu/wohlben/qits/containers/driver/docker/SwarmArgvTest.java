@@ -186,6 +186,33 @@ public class SwarmArgvTest {
   }
 
   @Test
+  public void memoryLimitRendersOnCreateAndBothUpdatesButNothingWhenAbsent() {
+    ServiceSpec limited = gateway().memoryLimit("512m").build();
+
+    assertEquals(
+        List.of("--restart-condition", "any", "--init", "--limit-memory", "512m"),
+        SwarmArgv.serviceCreate("docker", limited)
+            .subList(
+                SwarmArgv.serviceCreate("docker", limited).indexOf("--restart-condition"),
+                SwarmArgv.serviceCreate("docker", limited).indexOf("--restart-condition") + 5));
+    assertFalse(
+        SwarmArgv.serviceCreate("docker", gateway().build()).contains("--limit-memory"));
+
+    List<String> update = SwarmArgv.serviceUpdate("docker", limited);
+    assertEquals(
+        List.of("--init", "--limit-memory", "512m"),
+        update.subList(update.indexOf("--init"), update.indexOf("--init") + 3));
+    List<String> updateWithDelta =
+        SwarmArgv.serviceUpdate("docker", limited, ServiceUpdate.NONE);
+    assertEquals(
+        List.of("--init", "--limit-memory", "512m"),
+        updateWithDelta.subList(
+            updateWithDelta.indexOf("--init"), updateWithDelta.indexOf("--init") + 3));
+    assertFalse(
+        SwarmArgv.serviceUpdate("docker", gateway().build()).contains("--limit-memory"));
+  }
+
+  @Test
   public void aSubSecondGraceIsMillisecondsAndAWholeOneIsSeconds() {
     assertEquals("30s", SwarmArgv.goDuration(Duration.ofSeconds(30)));
     assertEquals("1500ms", SwarmArgv.goDuration(Duration.ofMillis(1500)));

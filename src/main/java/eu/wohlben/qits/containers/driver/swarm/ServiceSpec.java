@@ -48,6 +48,10 @@ import java.util.Objects;
  * @param publishes {@code --publish}, in order, create only
  * @param groups {@code --group}, in order, create only
  * @param envOverrides {@code K=V} stated on top of {@link #env}
+ * @param memoryLimit {@code --limit-memory}, in docker size syntax ({@code 512m}, {@code 1536m},
+ *     {@code 1g}); null states none, which is today's behaviour — a swarm service with no limit at
+ *     all. Restated on an update like {@link #replicas}, so a changed value rolls out without a
+ *     force update.
  */
 public record ServiceSpec(
     String name,
@@ -68,7 +72,8 @@ public record ServiceSpec(
     List<Mount> mounts,
     List<Publish> publishes,
     List<String> groups,
-    List<String> envOverrides) {
+    List<String> envOverrides,
+    String memoryLimit) {
 
   public ServiceSpec {
     Objects.requireNonNull(name, "service name");
@@ -92,6 +97,54 @@ public record ServiceSpec(
     groups = copy(groups);
     groups.forEach(SwarmIdentifiers::requireGroup);
     envOverrides = copy(envOverrides);
+  }
+
+  /**
+   * The constructor every caller built before {@code memoryLimit} existed, kept so a positional
+   * call with the old nineteen arguments still compiles. Defaults to null — the same reading a
+   * caller that never mentions a limit gets from the canonical constructor above.
+   */
+  public ServiceSpec(
+      String name,
+      String image,
+      int replicas,
+      boolean noResolveImage,
+      boolean withRegistryAuth,
+      List<NetworkAttachment> networks,
+      List<String> dns,
+      String restartCondition,
+      boolean init,
+      List<String> capAdd,
+      List<String> sysctls,
+      List<String> labels,
+      Health health,
+      UpdatePolicy updatePolicy,
+      List<String> env,
+      List<Mount> mounts,
+      List<Publish> publishes,
+      List<String> groups,
+      List<String> envOverrides) {
+    this(
+        name,
+        image,
+        replicas,
+        noResolveImage,
+        withRegistryAuth,
+        networks,
+        dns,
+        restartCondition,
+        init,
+        capAdd,
+        sysctls,
+        labels,
+        health,
+        updatePolicy,
+        env,
+        mounts,
+        publishes,
+        groups,
+        envOverrides,
+        null);
   }
 
   public static Builder builder(String name, String image) {
@@ -260,6 +313,7 @@ public record ServiceSpec(
     private final List<Publish> publishes = new ArrayList<>();
     private final List<String> groups = new ArrayList<>();
     private final List<String> envOverrides = new ArrayList<>();
+    private String memoryLimit;
 
     private Builder(String name, String image) {
       this.name = name;
@@ -403,6 +457,15 @@ public record ServiceSpec(
       return this;
     }
 
+    /**
+     * {@code --limit-memory}, in docker size syntax ({@code 512m}, {@code 1536m}, {@code 1g});
+     * null (the default) states none.
+     */
+    public Builder memoryLimit(String memoryLimit) {
+      this.memoryLimit = memoryLimit;
+      return this;
+    }
+
     public ServiceSpec build() {
       return new ServiceSpec(
           name,
@@ -423,7 +486,8 @@ public record ServiceSpec(
           mounts,
           publishes,
           groups,
-          envOverrides);
+          envOverrides,
+          memoryLimit);
     }
   }
 }
