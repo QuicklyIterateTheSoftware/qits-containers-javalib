@@ -656,6 +656,43 @@ public class HostRunArgvTest {
     assertTrue(argv.contains("-1000"), argv.toString());
   }
 
+  /** qits-3206: the runner toolkit's {@code --device /dev/kmsg --cap-add SYSLOG}. */
+  @Test
+  public void capAddAndDeviceRenderInCallOrder() {
+    HostRunSpec spec =
+        HostRunSpec.detached("r", "img:1")
+            .network("qits-net")
+            .device("/dev/kmsg")
+            .capAdd("SYSLOG")
+            .capAdd("SYS_ADMIN")
+            .device("/dev/fuse:/dev/fuse:rwm")
+            .device("/dev/sda:/dev/xvda")
+            .restart("no")
+            .build();
+    assertEquals(
+        List.of(
+            "docker", "run", "-d", "--name", "r", "--network", "qits-net", "--device", "/dev/kmsg",
+            "--cap-add", "SYSLOG", "--cap-add", "SYS_ADMIN", "--device", "/dev/fuse:/dev/fuse:rwm",
+            "--device", "/dev/sda:/dev/xvda", "--restart", "no", "img:1"),
+        HostRunArgv.render("docker", spec));
+  }
+
+  @Test
+  public void capAddAndDeviceBeltsRefuseBadValues() {
+    for (String bad : new String[] {"ALL", "syslog", "-SYSLOG", "SYS ADMIN", "SYS1", ""}) {
+      refused(HostRunSpec.removed("alpine").capAdd(bad).build(), "Invalid capability");
+    }
+    refused(HostRunSpec.removed("alpine").capAdd(null).build(), "Invalid capability");
+    for (String bad :
+        new String[] {
+          "/etc/passwd", "kmsg", "-/dev/kmsg", "/dev/../etc/shadow", "/dev/a/../b", "/dev/",
+          "/dev/kmsg:rwx", "/dev/kmsg:", "/dev/kmsg:/c:rww", "/dev/kmsg:/c:", "/dev/kmsg:rw:/c",
+          "/dev/kmsg:rel", "/dev/k msg", "/dev/kmsg\n", "/dev/kmsg:/a/../b", "/dev/kmsg:/c:rw:x"
+        }) {
+      refused(HostRunSpec.removed("alpine").device(bad).build(), "Invalid device");
+    }
+  }
+
   private static void refused(HostRunSpec spec, String message) {
     IllegalArgumentException refused =
         assertThrows(IllegalArgumentException.class, () -> HostRunArgv.render("docker", spec));

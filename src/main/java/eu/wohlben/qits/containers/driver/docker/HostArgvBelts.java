@@ -25,6 +25,9 @@ final class HostArgvBelts {
   private static final Pattern DIGITS = Pattern.compile("[0-9]+");
   private static final Pattern CPUSET = Pattern.compile("[0-9][0-9,-]*");
   private static final Pattern CAPABILITY = Pattern.compile("[A-Z][A-Z_]*");
+  // qits-3206: a device is /dev/<name>, optionally :<absolute container path>, optionally :<rwm>.
+  private static final Pattern DEVICE =
+      Pattern.compile("/dev/[A-Za-z0-9._/-]+(:/[A-Za-z0-9._/-]+)?(:[rwm]{1,3})?");
   private static final Pattern RESTART = Pattern.compile("no|always|unless-stopped|on-failure(:[0-9]+)?");
   private static final Pattern PUBLISH = Pattern.compile("[0-9A-Za-z\\[][0-9A-Za-z.:\\[\\]/-]*");
   private static final Pattern USER = Pattern.compile("[a-z0-9_][a-z0-9_-]*(:[a-z0-9_][a-z0-9_-]*)?");
@@ -200,6 +203,30 @@ final class HostArgvBelts {
 
   static String requireCapability(String capability) {
     return matching("capability", capability, CAPABILITY);
+  }
+
+  /** {@code --cap-add}: {@link #requireCapability}'s charset, and never {@code ALL} (qits-3206). */
+  static String requireCapabilityAdd(String capability) {
+    if ("ALL".equals(capability)) {
+      throw refuse("capability", capability);
+    }
+    return matching("capability", capability, CAPABILITY);
+  }
+
+  /** {@code --device} (qits-3206): see {@link #DEVICE}; no {@code ..} segment, no repeated mode. */
+  static String requireDevice(String device) {
+    matching("device", device, DEVICE);
+    String[] parts = device.split(":");
+    for (String part : parts) {
+      if (part.startsWith("/") && java.util.Arrays.asList(part.split("/")).contains("..")) {
+        throw refuse("device", device);
+      }
+    }
+    String mode = parts.length > 1 && !parts[parts.length - 1].startsWith("/") ? parts[parts.length - 1] : "";
+    if (mode.chars().distinct().count() != mode.length()) {
+      throw refuse("device", device);
+    }
+    return device;
   }
 
   static String requireRestart(String policy) {

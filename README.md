@@ -193,6 +193,10 @@ toolkit rendered them by hand:
   refused.
 - **`HostRunSpec.Builder.mount`** (`--mount <spec>`, verbatim, belted free of control characters
   and a leading `-`) carries a running container's `HostConfig.Mounts` into its successor.
+- **`HostRunSpec.Builder.capAdd` / `.device`** (`--cap-add <capability>`, `--device <device>`,
+  qits-3206) let the runner toolkit start a runner with `--device /dev/kmsg --cap-add SYSLOG`.
+  The capability is `[A-Z][A-Z_]*` and never `ALL`; the device is `/dev/[A-Za-z0-9._/-]+`, no `..`
+  segment, optionally `:<absolute container path>` and `:<non-empty subset of rwm>`.
 - **`HostRunArgv` belts widened, never narrowed**: a label key may carry `/` (a label docker already
   accepted on a running container), and a `-v` mode may be upper case (SELinux `:Z`).
 

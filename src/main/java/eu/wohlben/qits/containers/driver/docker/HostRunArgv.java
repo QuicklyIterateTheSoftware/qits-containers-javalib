@@ -88,6 +88,8 @@ public final class HostRunArgv {
                   + HostArgvBelts.requireNoControl("label value", value));
       case RESTART -> pair(argv, "--restart", HostArgvBelts.requireRestart(value));
       case CAP_DROP -> pair(argv, "--cap-drop", HostArgvBelts.requireCapability(value));
+      case CAP_ADD -> pair(argv, "--cap-add", HostArgvBelts.requireCapabilityAdd(value));
+      case DEVICE -> pair(argv, "--device", HostArgvBelts.requireDevice(value));
       case SECURITY_OPT ->
           pair(argv, "--security-opt", HostArgvBelts.requireWord("security option", value));
       case PUBLISH -> pair(argv, "-p", HostArgvBelts.requirePublish(value));

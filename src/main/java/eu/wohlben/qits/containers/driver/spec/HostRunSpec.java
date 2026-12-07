@@ -79,6 +79,16 @@ public record HostRunSpec(
     RESTART,
     /** {@code --cap-drop <capability>}. */
     CAP_DROP,
+    /**
+     * {@code --cap-add <capability>}, two argv elements: one capability, never {@code ALL} — the
+     * runner toolkit's {@code --device /dev/kmsg --cap-add SYSLOG} runner start (qits-3206).
+     */
+    CAP_ADD,
+    /**
+     * {@code --device <host path>[:<container path>][:<rwm>]}, two argv elements — the runner
+     * toolkit hands a runner container {@code /dev/kmsg} (qits-3206).
+     */
+    DEVICE,
     /** {@code --security-opt <option>}. */
     SECURITY_OPT,
     /** {@code -p <publish>}. */
@@ -207,6 +217,16 @@ public record HostRunSpec(
 
     public Builder capDrop(String capability) {
       return add(Kind.CAP_DROP, null, capability);
+    }
+
+    /** {@code --cap-add <capability>} (qits-3206, the runner toolkit). */
+    public Builder capAdd(String capability) {
+      return add(Kind.CAP_ADD, null, capability);
+    }
+
+    /** {@code --device <device>} (qits-3206, the runner toolkit). */
+    public Builder device(String device) {
+      return add(Kind.DEVICE, null, device);
     }
 
     public Builder securityOpt(String option) {
