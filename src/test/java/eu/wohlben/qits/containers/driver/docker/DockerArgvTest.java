@@ -1214,6 +1214,35 @@ public class DockerArgvTest {
         () -> DockerArgv.psFormatFirst("docker", false, "{{.Names}}", List.of("a\nb")));
   }
 
+  /** qits-system-runner-daemon's node events stream (qits-3206): open, container events only. */
+  @Test
+  public void theEventsStreamNamesItsActionsAndResumesFromATime() {
+    assertEquals(
+        List.of(
+            "docker", "events", "--filter", "type=container", "--filter", "event=die", "--filter",
+            "event=oom", "--format", "{{.TimeNano}}|{{.Action}}"),
+        DockerArgv.events("docker", List.of("die", "oom"), null, "{{.TimeNano}}|{{.Action}}"));
+    assertEquals(
+        List.of(
+            "docker", "events", "--filter", "type=container", "--filter", "event=start", "--since",
+            "1796633387.614966473", "--format", "{{.Action}}"),
+        DockerArgv.events("docker", List.of("start"), "1796633387.614966473", "{{.Action}}"));
+    refusedWith("Invalid event actions", () -> DockerArgv.events("docker", List.of(), null, "x"));
+    refusedWith("Invalid event actions", () -> DockerArgv.events("docker", null, null, "x"));
+    refusedWith(
+        "Invalid event action", () -> DockerArgv.events("docker", List.of("--until"), null, "x"));
+    refusedWith(
+        "Invalid event action", () -> DockerArgv.events("docker", List.of("die x"), null, "x"));
+    refusedWith(
+        "Invalid events since", () -> DockerArgv.events("docker", List.of("die"), "10m", "x"));
+    refusedWith(
+        "Invalid events since", () -> DockerArgv.events("docker", List.of("die"), "-1", "x"));
+    refusedWith(
+        "Invalid format", () -> DockerArgv.events("docker", List.of("die"), null, "a\nb"));
+    assertThrows(
+        NullPointerException.class, () -> DockerArgv.events("docker", List.of("die"), null, null));
+  }
+
   /**
    * {@code LeaseContainers.list} :240-249 ({@code -aq}, a presence-only label filter),
    * {@code DockerOperationsTest} :514-521 ({@code -a -q --no-trunc}) and qits-runner-javalib's

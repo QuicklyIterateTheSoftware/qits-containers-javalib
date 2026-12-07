@@ -170,6 +170,10 @@ that daemon renders them:
   (`stop -t N`), `logsTailSince` (`logs --tail N [--since S]`), `psFormatFirst`, `psAllQuiet`
   (`ps -aq`), `psAllQuietSeparate` (`ps -a -q [--no-trunc]`), `psAncestor`, `volumeLs(binary,
   filters, format)` and `volumeInspect(binary, name, format)`.
+- **`DockerArgv.events`** (`events --filter type=container (--filter event=<action>)* [--since <unix
+  time>] --format <template>`, qits-3206): the node's container events as an open stream, never
+  with `--until`. The actions are named, at least one; `since` is unix seconds with an optional
+  fraction.
 - **`HostRunSpec.Builder.dns`** (`--dns <IP literal>`, belted by `requireDnsServer`) lets the
   runner's privileged build-plane builder render through `HostRunArgv`.
 - **`ExecArgv` is the second sanctioned exception to "one `exec`"**, beside `InteractiveArgv`:

@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.SequencedMap;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 
 /**
  * Every docker command line this service will ever run, as pure functions.
@@ -930,6 +931,49 @@ public final class DockerArgv {
     argv.add("--format");
     argv.add(Objects.requireNonNull(format, "format"));
     filters(argv, filters);
+    return List.copyOf(argv);
+  }
+
+  /** What {@link #events} takes as {@code --since}: unix seconds, optionally with a fraction. */
+  private static final Pattern EVENTS_SINCE = Pattern.compile("[0-9]{1,12}(\\.[0-9]{1,9})?");
+
+  /** A docker event action as {@link #events} filters by it: {@code die}, {@code oom}, ... */
+  private static final Pattern EVENT_ACTION = Pattern.compile("[a-z][a-z_]{0,31}");
+
+  /**
+   * {@code events --filter type=container (--filter event=<action>)* [--since <unix time>] --format
+   * <template>} — the node's container events as an open stream: qits-system-runner-daemon's
+   * spelling (qits-3206), which ships them to qits-observability. Never an {@code --until}: the
+   * caller holds the stream under its own deadline and resumes it with {@code since}, the last
+   * event's time, so nothing between two streams is lost. Container events only, and only the
+   * actions named — at least one — so an exec event of a healthcheck never crosses the pipe.
+   *
+   * @param since unix seconds, optionally {@code .<nanos>}; null renders no {@code --since}, which
+   *     is "from now on"
+   */
+  public static List<String> events(
+      String runtimeBinary, List<String> actions, String since, String format) {
+    if (actions == null || actions.isEmpty()) {
+      throw new IllegalArgumentException("Invalid event actions: none");
+    }
+    List<String> argv =
+        new ArrayList<>(List.of(runtimeBinary, "events", "--filter", "type=container"));
+    for (String action : actions) {
+      if (action == null || !EVENT_ACTION.matcher(action).matches()) {
+        throw new IllegalArgumentException("Invalid event action: " + action);
+      }
+      argv.add("--filter");
+      argv.add("event=" + action);
+    }
+    if (since != null) {
+      if (!EVENTS_SINCE.matcher(since).matches()) {
+        throw new IllegalArgumentException("Invalid events since: " + since);
+      }
+      argv.add("--since");
+      argv.add(since);
+    }
+    argv.add("--format");
+    argv.add(HostArgvBelts.requireNoControl("format", Objects.requireNonNull(format, "format")));
     return List.copyOf(argv);
   }
 
