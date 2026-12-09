@@ -26,7 +26,7 @@ no split package with it.
 
 | | |
 |---|---|
-| `.spec` | `ContainerSpec` (with `VolumeMount`, `SharedMount`, `SecurityPosture`, `PullPolicy`, `Builder`), `LifecyclePolicy`, `VolumeSpec`, `InteractiveRunSpec`, `HostRunSpec`, `ContainersIdentifiers` (the charset belts), `LabelNamespace` |
+| `.spec` | `ContainerSpec` (with `VolumeMount`, `SharedMount`, `SecurityPosture`, `PullPolicy`, `Builder`), `LifecyclePolicy`, `VolumeSpec`, `VolumeView`, `InteractiveRunSpec`, `HostRunSpec`, `ContainersIdentifiers` (the charset belts), `LabelNamespace` |
 | `.docker` | `DockerArgv`, `SwarmArgv`, `ComposeArgv`, `InteractiveArgv`, `HostRunArgv`, `ExecArgv`, `ContainerProcess` |
 | `.swarm` | `ServiceSpec` (with `NetworkAttachment`, `Mount`, `Publish`, `Health`, `UpdatePolicy`, `Builder`), `ServiceUpdate`, `SwarmIdentifiers` (the swarm belts) |
 | root | `ContainersDriver` and its records, `DockerContainersDriver`, `DockerSocketGroup`, `ContainersTimeouts` |
@@ -66,6 +66,14 @@ A changed hash recreates the container on its next ensure.
 hash and the persisted JSON with literals. A new component serialises as `null` and moves every
 hash, so it may be added only after CS's fingerprint elides it when null — and the golden test must
 stay green on every release of this jar. Renaming or reordering a component is never a refactor.
+
+## Volume views
+
+A `VolumeView` mounts a named volume read-only, by one directory (`volume-subpath`), or both
+(qits-3545). It is not a `ContainerSpec` component, so CS's `spec_hash` does not move: pass views
+to the eight-argument `DockerArgv.run` or `DockerArgv.create`, which render one `--mount` each after
+the spec's `-v` mounts. Without views the argv is unchanged. A subpath needs Docker Engine 26.0
+(API 1.45) or newer, and the directory must exist.
 
 ## Swarm services
 

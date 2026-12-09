@@ -10,6 +10,7 @@ import eu.wohlben.qits.containers.driver.spec.ContainersIdentifiers;
 import eu.wohlben.qits.containers.driver.spec.LabelNamespace;
 import eu.wohlben.qits.containers.driver.spec.LifecyclePolicy;
 import eu.wohlben.qits.containers.driver.spec.VolumeSpec;
+import eu.wohlben.qits.containers.driver.spec.VolumeView;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -1642,5 +1643,69 @@ public class DockerArgvTest {
     List<String> argv = DockerArgv.imagePruneDangling("docker");
     assertEquals(List.of("docker", "image", "prune", "-f"), argv);
     assertFalse(argv.contains("-a"), argv.toString());
+  }
+
+  /** qits-3545: views render one --mount each, after the spec's -v mounts and before the socket. */
+  @Test
+  public void viewsRenderAsMountsAfterTheSpecsVolumes() {
+    ContainerSpec spec =
+        ContainerSpec.builder("registry.example/release:1")
+            .network("bridge")
+            .mount("qits_release_r1", "/work")
+            .shared("qits_shared_m2", "/caches/m2")
+            .hostDockerSocket(true)
+            .build();
+    Map<String, String> labels = Map.of("qits.system.runner.spec-hash", "h1");
+    LifecyclePolicy lifecycle = LifecyclePolicy.explicitLifetime();
+    List<VolumeView> views =
+        List.of(
+            VolumeView.readOnly("qits_node_git", "repos/a.git/objects", "/mirror/objects"),
+            new VolumeView("qits_node_git", "", "/whole", false));
+
+    List<String> create =
+        DockerArgv.create("docker", SYSTEM_RUNNER, LEASE, spec, labels, lifecycle, "998", views);
+
+    assertEquals(
+        List.of(
+            "docker", "create", "--name", LEASE, "--network", "bridge",
+            "--label", "qits.system.runner.spec-hash=h1",
+            "--restart", "unless-stopped",
+            "-v", "qits_release_r1:/work",
+            "-v", "qits_shared_m2:/caches/m2",
+            "--mount",
+            "type=volume,source=qits_node_git,target=/mirror/objects,readonly,"
+                + "volume-subpath=repos/a.git/objects",
+            "--mount", "type=volume,source=qits_node_git,target=/whole",
+            "-v", "/var/run/docker.sock:/var/run/docker.sock",
+            "--group-add", "998",
+            "registry.example/release:1"),
+        create);
+
+    List<String> run =
+        DockerArgv.run("docker", SYSTEM_RUNNER, LEASE, spec, labels, lifecycle, "998", views);
+    List<String> rewritten = new ArrayList<>(List.of("docker", "create"));
+    rewritten.addAll(run.subList(3, run.size()));
+    assertEquals(rewritten, create);
+  }
+
+  /** No views, or a null list, is the argv every caller had before qits-3545. */
+  @Test
+  public void noViewsRenderTheUnchangedArgv() {
+    for (LifecyclePolicy policy :
+        List.of(LifecyclePolicy.ephemeral(null), LifecyclePolicy.explicitLifetime())) {
+      ContainerSpec spec = ciStep().build();
+      List<String> before = DockerArgv.run("docker", NS, "qits-ci-abc-0", spec, labels(), policy, "998");
+      assertEquals(
+          before,
+          DockerArgv.run("docker", NS, "qits-ci-abc-0", spec, labels(), policy, "998", List.of()));
+      assertEquals(
+          before,
+          DockerArgv.run("docker", NS, "qits-ci-abc-0", spec, labels(), policy, "998", null));
+      assertEquals(
+          DockerArgv.create("docker", NS, "qits-ci-abc-0", spec, labels(), policy, "998"),
+          DockerArgv.create(
+              "docker", NS, "qits-ci-abc-0", spec, labels(), policy, "998", List.of()));
+      assertFalse(before.contains("--mount"), before.toString());
+    }
   }
 }

@@ -5,6 +5,7 @@ import eu.wohlben.qits.containers.driver.spec.ContainersIdentifiers;
 import eu.wohlben.qits.containers.driver.spec.LabelNamespace;
 import eu.wohlben.qits.containers.driver.spec.LifecyclePolicy;
 import eu.wohlben.qits.containers.driver.spec.VolumeSpec;
+import eu.wohlben.qits.containers.driver.spec.VolumeView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -136,8 +137,33 @@ public final class DockerArgv {
       Map<String, String> labels,
       LifecyclePolicy policy,
       String socketGroup) {
+    return run(runtimeBinary, namespace, name, spec, labels, policy, socketGroup, List.of());
+  }
+
+  /**
+   * The seven-argument run, with {@code views}: volumes mounted read-only, by one directory, or both
+   * (qits-3545). Each renders one {@code --mount} after the spec's {@code -v} mounts, in the given
+   * order. An empty list renders the same argv as the seven-argument run.
+   */
+  public static List<String> run(
+      String runtimeBinary,
+      LabelNamespace namespace,
+      String name,
+      ContainerSpec spec,
+      Map<String, String> labels,
+      LifecyclePolicy policy,
+      String socketGroup,
+      List<VolumeView> views) {
     return render(
-        List.of("run", "-d"), runtimeBinary, namespace, name, spec, labels, policy, socketGroup);
+        List.of("run", "-d"),
+        runtimeBinary,
+        namespace,
+        name,
+        spec,
+        labels,
+        policy,
+        socketGroup,
+        views);
   }
 
   /**
@@ -170,8 +196,23 @@ public final class DockerArgv {
       Map<String, String> labels,
       LifecyclePolicy policy,
       String socketGroup) {
+    return create(runtimeBinary, namespace, name, spec, labels, policy, socketGroup, List.of());
+  }
+
+  /**
+   * The seven-argument create, with {@code views} — exactly as the eight-argument {@link #run}.
+   */
+  public static List<String> create(
+      String runtimeBinary,
+      LabelNamespace namespace,
+      String name,
+      ContainerSpec spec,
+      Map<String, String> labels,
+      LifecyclePolicy policy,
+      String socketGroup,
+      List<VolumeView> views) {
     return render(
-        List.of("create"), runtimeBinary, namespace, name, spec, labels, policy, socketGroup);
+        List.of("create"), runtimeBinary, namespace, name, spec, labels, policy, socketGroup, views);
   }
 
   /**
@@ -187,7 +228,8 @@ public final class DockerArgv {
       ContainerSpec spec,
       Map<String, String> labels,
       LifecyclePolicy policy,
-      String socketGroup) {
+      String socketGroup,
+      List<VolumeView> views) {
     ContainersIdentifiers.requireContainerName(name);
     ContainersIdentifiers.requireImage(spec.image());
     ContainersIdentifiers.requireNetwork(spec.network());
@@ -281,6 +323,12 @@ public final class DockerArgv {
     for (ContainerSpec.SharedMount mount : spec.sharedMounts()) {
       argv.add("-v");
       argv.add(mount.sharedName() + ":" + mount.containerPath());
+    }
+    // qits-3545: the caller's views, typed and belted like the mounts above. The long form, because
+    // -v cannot say volume-subpath.
+    for (VolumeView view : views == null ? List.<VolumeView>of() : views) {
+      argv.add("--mount");
+      argv.add(view.spelling());
     }
     // The one bind, and the only privilege escalation this service can perform. A container holding
     // it is root-equivalent on the host, so it is here because the spec DECLARED it — nothing else

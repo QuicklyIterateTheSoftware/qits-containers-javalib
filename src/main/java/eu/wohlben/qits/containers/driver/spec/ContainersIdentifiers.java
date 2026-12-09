@@ -1,5 +1,6 @@
 package eu.wohlben.qits.containers.driver.spec;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
 import java.util.TreeMap;
@@ -76,6 +77,9 @@ public final class ContainersIdentifiers {
    * would forge a mount's own field boundaries or turn a named volume into a host bind.
    */
   private static final String VOLUME_NAME = "[a-zA-Z0-9][a-zA-Z0-9_.-]*";
+
+  /** A directory inside a volume: relative, single-slash segments — see requireVolumeSubpath. */
+  private static final Pattern VOLUME_SUBPATH = Pattern.compile("[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*");
 
   /** One side of an {@code --add-host} entry: a host name or an address, never punctuation. */
   private static final String HOST_ENTRY = "[A-Za-z0-9][A-Za-z0-9._:-]*";
@@ -264,6 +268,34 @@ public final class ContainersIdentifiers {
       throw refuse("volume name", name);
     }
     return name;
+  }
+
+  /**
+   * A directory inside a volume, for a {@code --mount ...,volume-subpath=<dir>} (qits-3545).
+   * Relative, segments of {@code [A-Za-z0-9._-]} split by single {@code /}, and no {@code .} or
+   * {@code ..} segment, so it stays inside the volume. The charset leaves out {@code ,} and {@code
+   * "}, which would forge a field of the {@code --mount} value.
+   */
+  public static String requireVolumeSubpath(String subpath) {
+    if (subpath == null
+        || subpath.length() > NAME_MAX * 2
+        || !VOLUME_SUBPATH.matcher(subpath).matches()
+        || Arrays.stream(subpath.split("/")).anyMatch(s -> s.equals(".") || s.equals(".."))) {
+      throw refuse("volume subpath", subpath);
+    }
+    return subpath;
+  }
+
+  /**
+   * Where a {@code --mount} lands: a {@link #requireContainerPath container path} that also carries
+   * no {@code ,} and no {@code "}, the two characters that would forge a field of the value.
+   */
+  public static String requireMountTarget(String path) {
+    requireContainerPath(path);
+    if (path.contains(",") || path.contains("\"")) {
+      throw refuse("container path", path);
+    }
+    return path;
   }
 
   /**
