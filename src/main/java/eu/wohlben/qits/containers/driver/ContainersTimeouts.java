@@ -73,8 +73,9 @@ public final class ContainersTimeouts {
   public static final Duration PRUNE = Duration.ofMinutes(30);
 
   /**
-   * How much of an image listing is kept. Large, because it is one line per {@code repository:tag}
-   * and a build host carries hundreds — and because a listing bounded away is refused rather than
+   * How much of any listing is kept — images, containers, volumes, builders. Large, because it is
+   * one line per object ({@code repository:tag}, volume name, container id) and a build host carries
+   * hundreds to thousands — and because a listing bounded away is refused rather than
    * read short: the tail bound drops the FRONT, which for a listing is silent data loss.
    */
   public static final int LISTING_MAX_CHARS = 512_000;
@@ -106,9 +107,13 @@ public final class ContainersTimeouts {
   public static final int RUN_MAX_CHARS = 64_000;
 
   /**
-   * Every other call: an inspect, a stop, a remove, a listing, a volume operation. They answer in
-   * one short line and their failures are one short sentence, so anything past this is a daemon
-   * saying something nobody asked for.
+   * Every other call: an inspect, a stop, a remove, a volume operation. They answer in one short
+   * line and their failures are one short sentence, so anything past this is a daemon saying
+   * something nobody asked for.
+   *
+   * <p><b>Never a listing</b> (qits-3713): a listing is one line per object and a host decides how
+   * many objects it has. Every listing is read with {@link #LISTING_MAX_CHARS} and refused when it
+   * outgrows even that.
    */
   public static final int SHORT_MAX_CHARS = 8_000;
 

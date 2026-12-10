@@ -48,6 +48,8 @@ import org.jboss.logging.Logger;
  *       was: the observer keeps its strike count, the boot sweep keeps the row for the next boot.
  *   <li><b>The listings degrade</b> to an empty list with a warning, because an empty listing is a
  *       statement about no particular container. Nothing removes anything on the strength of one.
+ *       A listing too long for {@link ContainersTimeouts#LISTING_MAX_CHARS} degrades the same way
+ *       rather than answering the part that fit (qits-3713).
  *   <li><b>The operations</b> — run, stop, remove, pull, volume — report {@code ok=false} with
  *       docker's own text, which is the true statement either way and is what lands on the row.
  * </ul>
@@ -598,9 +600,9 @@ public class DockerContainersDriver implements ContainersDriver {
   }
 
   /**
-   * A call that answered, in full. <b>Truncation is a failure here and nowhere else</b>: everything
-   * above this section reads one short line or a diagnosis, where a dropped front costs detail,
-   * while a listing with its front dropped is a listing that quietly lost entries.
+   * A call that answered, in full. <b>Truncation is a failure here and in {@link #lines}</b>:
+   * everything else reads one short line or a diagnosis, where a dropped front costs detail, while a
+   * listing with its front dropped is a listing that quietly lost entries.
    */
   private static boolean whole(ContainerProcess.Result result) {
     return succeeded(result) && !result.truncated();
@@ -653,12 +655,31 @@ public class DockerContainersDriver implements ContainersDriver {
     return new OpResult(false, result.output());
   }
 
-  /** A listing. Degrades to nothing with a warning — see the class javadoc. */
+  /**
+   * A listing. Degrades to nothing with a warning — see the class javadoc.
+   *
+   * <p><b>It is read with the listing bound, and a listing that outgrew even that is a failed
+   * one</b> (qits-3713). It used to be read with the short bound, and the bound keeps the TAIL: on a
+   * host with 1,225 dangling volumes the listing silently answered the last ~123 of them, a partial
+   * list nothing could tell from a whole one. Answering empty instead keeps the class's rule — an
+   * empty listing is a statement about no particular container — where a partial one is a false
+   * statement about every entry it dropped.
+   */
   private List<String> lines(String what, List<String> argv, Duration timeout) {
-    ContainerProcess.Result result =
-        docker(argv, timeout, ContainersTimeouts.SHORT_MAX_CHARS);
+    return lines(what, argv, timeout, ContainersTimeouts.LISTING_MAX_CHARS);
+  }
+
+  /** {@link #lines(String, List, Duration)} under an explicit bound — the seam the suite cuts at. */
+  List<String> lines(String what, List<String> argv, Duration timeout, int maxChars) {
+    ContainerProcess.Result result = docker(argv, timeout, maxChars);
     if (!succeeded(result)) {
       LOG.warnf("Could not read %s, so it is read as empty: %s", what, brief(result.output()));
+      return List.of();
+    }
+    if (result.truncated()) {
+      LOG.warnf(
+          "Could not read %s in full, it is longer than %d characters, so it is read as empty",
+          what, maxChars);
       return List.of();
     }
     return (result.output() == null ? "" : result.output())
