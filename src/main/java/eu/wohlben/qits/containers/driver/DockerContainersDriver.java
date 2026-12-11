@@ -417,6 +417,36 @@ public class DockerContainersDriver implements ContainersDriver {
     return DockerGcReads.diskUsage(result.output());
   }
 
+  /**
+   * Every local volume with its size and link count — {@code docker system df -v} (qits-3677).
+   *
+   * <p>Not on the seam (see {@link VolumeUsage}). <b>It throws</b>, like {@link #diskUsage}: a size
+   * is a reading, not a candidate, and an empty answer would say "this host has no volumes". It is
+   * read with the listing bound and an answer cut by it is refused, never read as the part that fit
+   * (qits-3713). Slow on a busy host — pass {@link ContainersTimeouts#VOLUME_USAGE} or longer.
+   */
+  public List<VolumeUsage> volumeUsage(Duration timeout) {
+    ContainerProcess.Result result =
+        docker(
+            DockerArgv.systemDfVolumes(runtime), timeout, ContainersTimeouts.LISTING_MAX_CHARS);
+    if (!whole(result)) {
+      LOG.warnf(
+          "Could not read the host's volume sizes%s: %s",
+          result.truncated() ? " in full" : "", brief(result.output()));
+      throw new IllegalStateException(
+          "docker did not answer a system df -v in full: " + brief(result.output()));
+    }
+    return DockerGcReads.volumeUsage(result.output());
+  }
+
+  /**
+   * Read the output of {@link DockerArgv#systemDfVolumes} that an embedder ran itself. The caller
+   * owns refusing an answer its own bound cut short; this only reads what it is given.
+   */
+  public static List<VolumeUsage> readVolumeUsage(String output) {
+    return DockerGcReads.volumeUsage(output);
+  }
+
   @Override
   public List<ImageSummary> listImages(Duration timeout) {
     ContainerProcess.Result result =

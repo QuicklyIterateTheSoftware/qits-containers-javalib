@@ -4,6 +4,7 @@ import eu.wohlben.qits.containers.driver.ContainersDriver.DiskUsage;
 import eu.wohlben.qits.containers.driver.ContainersDriver.ImageSummary;
 import eu.wohlben.qits.containers.driver.ContainersDriver.UsageLine;
 import eu.wohlben.qits.containers.driver.ContainersDriver.VolumeDetail;
+import eu.wohlben.qits.containers.driver.ContainersDriver.VolumeUsage;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
@@ -140,6 +141,53 @@ final class DockerGcReads {
         lines.getOrDefault("containers", UsageLine.EMPTY),
         lines.getOrDefault("local volumes", UsageLine.EMPTY),
         lines.getOrDefault("build cache", UsageLine.EMPTY));
+  }
+
+  // --- docker system df -v ------------------------------------------------------------------------
+
+  /**
+   * Every volume line of {@code DockerArgv.VOLUME_USAGE_FORMAT}, in docker's order (qits-3677).
+   *
+   * <p>A line with fewer than three fields, or with no name, is skipped: the template always writes
+   * both separators, so such a line is not one docker printed for a volume. A name docker printed
+   * twice keeps its first line. A size or count docker did not have ({@code N/A}, {@code -1},
+   * {@code -1B}, {@code <no value>}, anything unreadable) is {@link VolumeUsage#UNKNOWN} rather than
+   * {@link #bytes}'s 0 — see the record.
+   */
+  static List<VolumeUsage> volumeUsage(String output) {
+    Map<String, VolumeUsage> volumes = new LinkedHashMap<>();
+    for (String line : linesOf(output)) {
+      String[] fields = line.split("\\|", 3);
+      if (fields.length < 3) {
+        continue;
+      }
+      String name = present(fields[0]);
+      if (name.isEmpty()) {
+        continue;
+      }
+      volumes.putIfAbsent(
+          name, new VolumeUsage(name, measuredBytes(fields[2]), measuredCount(fields[1])));
+    }
+    return List.copyOf(volumes.values());
+  }
+
+  /** A human size docker measured, or {@link VolumeUsage#UNKNOWN} for one it did not. */
+  static long measuredBytes(String human) {
+    String text = present(human);
+    if (text.isEmpty() || text.startsWith("-") || !SIZE.matcher(text).find()) {
+      return VolumeUsage.UNKNOWN;
+    }
+    return bytes(text);
+  }
+
+  /** A count docker measured, or {@link VolumeUsage#UNKNOWN} for one it did not. */
+  private static long measuredCount(String value) {
+    try {
+      long count = Long.parseLong(present(value));
+      return count < 0 ? VolumeUsage.UNKNOWN : count;
+    } catch (NumberFormatException e) {
+      return VolumeUsage.UNKNOWN;
+    }
   }
 
   // --- docker image ls ---------------------------------------------------------------------------

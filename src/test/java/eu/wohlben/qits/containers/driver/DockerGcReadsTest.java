@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import eu.wohlben.qits.containers.driver.ContainersDriver.DiskUsage;
 import eu.wohlben.qits.containers.driver.ContainersDriver.ImageSummary;
 import eu.wohlben.qits.containers.driver.ContainersDriver.VolumeDetail;
+import eu.wohlben.qits.containers.driver.ContainersDriver.VolumeUsage;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -194,5 +195,73 @@ class DockerGcReadsTest {
   @Test
   void aDuWithNoReclaimableLineFallsBackToItsTotal() {
     assertEquals(27_110_000_000L, DockerGcReads.reclaimableBytes("Total:\t27.11GB"));
+  }
+
+  // --- docker system df -v (qits-3677) ------------------------------------------------------------
+
+  /**
+   * What the docker 29.10.1 CLI printed for {@code DockerArgv.systemDfVolumes}, against a stand-in
+   * daemon answering both the API 1.44 and the API 1.52 shape — the two printed the same lines.
+   * {@code unknown} carried {@code UsageData {Size: -1, RefCount: -1}}, {@code nousage} none at all.
+   */
+  private static final String VOLUME_USAGE_SAMPLE =
+      """
+      qits-mirror-state|1|1.235GB
+      big|0|3.457TB
+      unknown|-1|-1B
+      nousage|N/A|N/A
+      empty|2|0B
+      """;
+
+  @Test
+  void readsEveryVolumeWithItsSizeAndLinksInDockersOrder() {
+    assertEquals(
+        List.of(
+            new VolumeUsage("qits-mirror-state", 1_235_000_000L, 1),
+            new VolumeUsage("big", 3_457_000_000_000L, 0),
+            new VolumeUsage("unknown", VolumeUsage.UNKNOWN, VolumeUsage.UNKNOWN),
+            new VolumeUsage("nousage", VolumeUsage.UNKNOWN, VolumeUsage.UNKNOWN),
+            new VolumeUsage("empty", 0, 2)),
+        DockerGcReads.volumeUsage(VOLUME_USAGE_SAMPLE));
+  }
+
+  @Test
+  void anUnmeasuredSizeIsUnknownNeverZero() {
+    assertEquals(VolumeUsage.UNKNOWN, DockerGcReads.measuredBytes("N/A"));
+    assertEquals(VolumeUsage.UNKNOWN, DockerGcReads.measuredBytes("-1B"));
+    assertEquals(VolumeUsage.UNKNOWN, DockerGcReads.measuredBytes("<no value>"));
+    assertEquals(VolumeUsage.UNKNOWN, DockerGcReads.measuredBytes(""));
+    assertEquals(VolumeUsage.UNKNOWN, DockerGcReads.measuredBytes(null));
+    assertEquals(0, DockerGcReads.measuredBytes("0B"));
+    assertEquals(262_100, DockerGcReads.measuredBytes("262.1kB"));
+    assertEquals(1_200_000_000_000_000L, DockerGcReads.measuredBytes("1.2PB"));
+  }
+
+  @Test
+  void anEmptyAnswerIsNoVolumes() {
+    assertEquals(List.of(), DockerGcReads.volumeUsage(""));
+    assertEquals(List.of(), DockerGcReads.volumeUsage("\n\n"));
+    assertEquals(List.of(), DockerGcReads.volumeUsage(null));
+  }
+
+  @Test
+  void aLineDockerDidNotPrintForAVolumeIsSkipped() {
+    assertEquals(
+        List.of(new VolumeUsage("kept", 1_000, 3)),
+        DockerGcReads.volumeUsage(
+            """
+            WARNING: something docker said
+            |1|1kB
+            only|two
+            kept|3|1kB
+            kept|9|9GB
+            """));
+  }
+
+  @Test
+  void theDriverReadsAnAnswerAnEmbedderRanItself() {
+    assertEquals(
+        DockerGcReads.volumeUsage(VOLUME_USAGE_SAMPLE),
+        DockerContainersDriver.readVolumeUsage(VOLUME_USAGE_SAMPLE));
   }
 }

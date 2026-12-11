@@ -1379,6 +1379,32 @@ public final class DockerArgv {
     return List.of(runtimeBinary, "system", "df", "--format", DISK_USAGE_FORMAT);
   }
 
+  /**
+   * One line per local volume of {@code docker system df -v}: {@code <name>|<links>|<size>}
+   * (qits-3677).
+   *
+   * <p>A template for {@link #DISK_USAGE_FORMAT}'s reason, ranged over the verbose answer's
+   * {@code Volumes}. Run through the docker 29.10.1 CLI against both daemon answer shapes (API 1.44's
+   * {@code Volumes[]} and API 1.52's {@code VolumeUsage.Items[]}), the lines are the same:
+   * {@code qits-mirror-state|1|1.235GB}. The size is human and decimal ({@code 3.457TB}, {@code 0B});
+   * a volume the daemon has no usage for prints {@code N/A|N/A}, and one whose usage it could not
+   * measure prints {@code -1|-1B}. Volume names are docker's {@code [a-zA-Z0-9][a-zA-Z0-9_.-]*}, so
+   * the separator cannot occur in one. Docker itself turns the {@code \n} into a newline.
+   */
+  public static final String VOLUME_USAGE_FORMAT =
+      "{{range .Volumes}}{{.Name}}|{{.Links}}|{{.Size}}\\n{{end}}";
+
+  /**
+   * {@code system df -v --format <VOLUME_USAGE_FORMAT>} — every local volume with its size and how
+   * many containers reference it. <b>Slow</b>: the daemon measures every volume (and every image,
+   * container and cache record, which the verbose answer also carries) to answer it, so the caller
+   * gives it a deadline of its own — {@code ContainersTimeouts.VOLUME_USAGE} — and reads it with the
+   * listing bound, refusing a cut answer.
+   */
+  public static List<String> systemDfVolumes(String runtimeBinary) {
+    return List.of(runtimeBinary, "system", "df", "-v", "--format", VOLUME_USAGE_FORMAT);
+  }
+
   /** {@code system df [--format <template>]} — the same four stores, in the caller's template. */
   public static List<String> systemDf(String runtimeBinary, String format) {
     return withFormat(List.of(runtimeBinary, "system", "df"), format);

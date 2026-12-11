@@ -177,6 +177,25 @@ public interface ContainersDriver {
    */
   record ImageSummary(String id, List<String> tags, long sizeBytes, Instant createdAt) {}
 
+  /**
+   * One local volume's line of {@code docker system df -v} (qits-3677): its name, its size in bytes
+   * and how many containers reference it.
+   *
+   * <p>{@link #UNKNOWN} is a value docker did not have — {@code N/A} when the daemon carries no
+   * usage for the volume, {@code -1} when it could not measure it. Never 0: an empty volume and a
+   * volume nobody measured are different statements, and a 0 would let a reader add the second to a
+   * total as the first.
+   *
+   * <p>Not a method of this interface: a seam method would be one more for every embedder's fake to
+   * implement. {@code DockerContainersDriver.volumeUsage} makes the call and {@code
+   * DockerContainersDriver.readVolumeUsage} reads an answer an embedder ran itself.
+   */
+  record VolumeUsage(String name, long sizeBytes, long links) {
+
+    /** A size or a link count docker did not report. */
+    public static final long UNKNOWN = -1;
+  }
+
   /** A volume's labels and when docker made it. */
   record VolumeDetail(String name, Map<String, String> labels, Instant createdAt) {}
 

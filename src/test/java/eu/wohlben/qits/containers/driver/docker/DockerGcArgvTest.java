@@ -34,6 +34,20 @@ public class DockerGcArgvTest {
   }
 
   @Test
+  public void readsEveryVolumeSizeFromTheVerboseDiskUsage() {
+    // qits-3677. The template's \n is a backslash and an n: docker turns it into the newline.
+    assertEquals(
+        List.of(
+            "docker",
+            "system",
+            "df",
+            "-v",
+            "--format",
+            "{{range .Volumes}}{{.Name}}|{{.Links}}|{{.Size}}\\n{{end}}"),
+        DockerArgv.systemDfVolumes("docker"));
+  }
+
+  @Test
   public void listsEveryImageIncludingTheOnesOnlyDashAllShows() {
     // Measured on the platform's host — docker 29 with the containerd image store: a plain
     // `image ls` printed ZERO <none> rows while `-a` printed 62. Without --all, 55 dangling images

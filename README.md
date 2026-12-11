@@ -115,6 +115,12 @@ Its argvs live here too, element for element as that service renders them:
   `ps`, `containerInspect`, and `(binary, format)` overloads of `systemDf`, `imageLs` (no `--all`)
   and `volumeLs`; `SwarmArgv.nodeLs`, `serviceLs`, `configLs`, `secretLs`, and `serviceInspect`
   with a null format.
+- **Volume sizes** (qits-3677): `DockerArgv.systemDfVolumes` is `system df -v` with the library's
+  own `VOLUME_USAGE_FORMAT` (`<name>|<links>|<size>` per volume). `DockerContainersDriver.volumeUsage(timeout)`
+  runs it under the listing bound and throws on a failed or cut answer; `readVolumeUsage(output)`
+  reads an answer the embedder ran itself. Each `VolumeUsage` carries bytes and a link count, with
+  `UNKNOWN` (-1), never 0, for what docker did not measure. Slow: pass
+  `ContainersTimeouts.VOLUME_USAGE` or longer. Not a `ContainersDriver` method, so no fake changes.
 - **References a person typed** go through `ContainersIdentifiers.requireReference` — docker's own
   name charset, no leading `-`, at most 128 characters — in `DockerArgv.containerInspect`,
   `logsTailByReference`, `rm(binary, List)`, and `SwarmArgv.nodeInspect`, `configInspect` and the

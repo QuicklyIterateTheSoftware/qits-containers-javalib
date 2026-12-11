@@ -56,6 +56,13 @@ public final class ContainersTimeouts {
    */
   public static final Duration DISK_USAGE = Duration.ofSeconds(60);
 
+  /**
+   * A {@code docker system df -v} — every volume measured one by one (qits-3677). Twice {@link
+   * #DISK_USAGE}: the verbose answer walks each volume's files rather than reading totals, and a
+   * node carrying the git mirror and hundreds of work volumes is where that is felt.
+   */
+  public static final Duration VOLUME_USAGE = Duration.ofSeconds(120);
+
   /** An image or container listing for the collection. Longer than a volume listing, for the same reason. */
   public static final Duration GC_LIST = Duration.ofSeconds(60);
 
