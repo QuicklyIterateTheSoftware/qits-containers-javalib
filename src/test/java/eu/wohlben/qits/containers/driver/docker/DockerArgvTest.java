@@ -9,6 +9,7 @@ import eu.wohlben.qits.containers.driver.spec.ContainerSpec;
 import eu.wohlben.qits.containers.driver.spec.ContainersIdentifiers;
 import eu.wohlben.qits.containers.driver.spec.LabelNamespace;
 import eu.wohlben.qits.containers.driver.spec.LifecyclePolicy;
+import eu.wohlben.qits.containers.driver.spec.UserNamespaces;
 import eu.wohlben.qits.containers.driver.spec.VolumeSpec;
 import eu.wohlben.qits.containers.driver.spec.VolumeView;
 import java.time.Duration;
@@ -1686,6 +1687,145 @@ public class DockerArgvTest {
     List<String> rewritten = new ArrayList<>(List.of("docker", "create"));
     rewritten.addAll(run.subList(3, run.size()));
     assertEquals(rewritten, create);
+  }
+
+  private static final UserNamespaces NESTED =
+      new UserNamespaces("/state/seccomp-userns.json", null, 1001);
+
+  private static ContainerSpec.Builder nestable() {
+    return ContainerSpec.builder("registry.example/release:1")
+        .network("bridge")
+        .user("1001")
+        .security(new ContainerSpec.SecurityPosture(true, false, "1024m", null, null, null, null));
+  }
+
+  /**
+   * qits-3959: user namespaces name the group, put SETGID and SETUID back after the drop and name
+   * the profile file; no AppArmor flag without a profile; null is the eight-argument create.
+   */
+  @Test
+  public void userNamespacesRenderAfterTheDrop() {
+    ContainerSpec spec = nestable().build();
+    Map<String, String> labels = Map.of("qits.system.runner.spec-hash", "h1");
+    LifecyclePolicy lifecycle = LifecyclePolicy.explicitLifetime();
+
+    List<String> create =
+        DockerArgv.create(
+            "docker", SYSTEM_RUNNER, LEASE, spec, labels, lifecycle, "", List.of(), NESTED);
+
+    assertEquals(
+        List.of(
+            "docker", "create", "--name", LEASE, "--network", "bridge",
+            "--user", "1001:1001",
+            "--label", "qits.system.runner.spec-hash=h1",
+            "--cap-drop=ALL",
+            "--cap-add=SETGID", "--cap-add=SETUID",
+            "--security-opt=seccomp=/state/seccomp-userns.json",
+            "--memory", "1024m",
+            "--restart", "unless-stopped",
+            "registry.example/release:1"),
+        create);
+    assertEquals(
+        DockerArgv.create("docker", SYSTEM_RUNNER, LEASE, spec, labels, lifecycle, "", List.of()),
+        DockerArgv.create(
+            "docker", SYSTEM_RUNNER, LEASE, spec, labels, lifecycle, "", List.of(), null));
+
+    List<String> armored =
+        DockerArgv.create(
+            "docker", SYSTEM_RUNNER, LEASE, spec, labels, lifecycle, "", List.of(),
+            new UserNamespaces("/state/seccomp-userns.json", "qits-release-builder", 1001));
+    int seccomp = armored.indexOf("--security-opt=seccomp=/state/seccomp-userns.json");
+    assertEquals("--security-opt=apparmor=qits-release-builder", armored.get(seccomp + 1));
+  }
+
+  private static String refusedNested(ContainerSpec spec) {
+    return assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                DockerArgv.create(
+                    "docker", SYSTEM_RUNNER, LEASE, spec, Map.of(),
+                    LifecyclePolicy.explicitLifetime(), "", List.of(), NESTED))
+        .getMessage();
+  }
+
+  /** qits-3959: no-new-privileges makes the kernel ignore newuidmap's file capabilities. */
+  @Test
+  public void userNamespacesRefuseNoNewPrivileges() {
+    String why =
+        refusedNested(
+            nestable()
+                .security(new ContainerSpec.SecurityPosture(true, true, null, null, null, null, null))
+                .build());
+    assertTrue(why.contains("no-new-privileges"), why);
+  }
+
+  /** qits-3959: the two capabilities come back only into an otherwise empty bounding set. */
+  @Test
+  public void userNamespacesRefuseASpecThatKeepsItsCapabilities() {
+    String why =
+        refusedNested(
+            nestable()
+                .security(new ContainerSpec.SecurityPosture(false, false, null, null, null, null, null))
+                .build());
+    assertTrue(why.contains("drop every capability"), why);
+  }
+
+  /** qits-3959: no user, uid 0, or any name (it could be uid 0 in the image) is refused. */
+  @Test
+  public void userNamespacesRefuseAnythingButANumericUidOtherThanZero() {
+    for (String user : List.of("0", "000", "root", "build", "01001")) {
+      String why = refusedNested(nestable().user(user).build());
+      assertTrue(why.contains("numeric uid"), user + ": " + why);
+    }
+    ContainerSpec noUser =
+        ContainerSpec.builder("registry.example/release:1")
+            .network("bridge")
+            .security(new ContainerSpec.SecurityPosture(true, false, null, null, null, null, null))
+            .build();
+    assertTrue(refusedNested(noUser).contains("numeric uid"));
+  }
+
+  /** qits-3959: never beside the host's docker socket. */
+  @Test
+  public void userNamespacesRefuseTheDockerSocket() {
+    String why = refusedNested(nestable().hostDockerSocket(true).build());
+    assertTrue(why.contains("docker socket"), why);
+  }
+
+  /** qits-3959: a plain absolute profile path, a named AppArmor profile, a gid that is not 0. */
+  @Test
+  public void userNamespacesTakeOnlyWhatTheyCanRender() {
+    for (String path :
+        java.util.Arrays.asList(null, "", "rel/p.json", "/a/../b.json", "/a b.json", "/a,b",
+            "/x/..")) {
+      assertThrows(IllegalArgumentException.class, () -> new UserNamespaces(path, null, 1), path);
+    }
+    for (String profile : List.of("unconfined", "Unconfined", "", "a b", "-x", "a,b")) {
+      assertThrows(
+          IllegalArgumentException.class, () -> new UserNamespaces("/p.json", profile, 1), profile);
+    }
+    assertThrows(IllegalArgumentException.class, () -> new UserNamespaces("/p.json", null, 0));
+    assertEquals("/state/p.json", new UserNamespaces("/state/p.json", null, 1).seccompProfile());
+  }
+
+  /**
+   * qits-3959: docker's default, then clone, unshare and setns without CLONE_NEWPID and
+   * CLONE_NEWNET, the added calls, and the keyrings answered ENOSYS.
+   */
+  @Test
+  public void theSeccompProfileIsTheDefaultPlusFiveRules() {
+    String profile = UserNamespaces.SECCOMP_PROFILE;
+    assertTrue(profile.startsWith("{\"defaultAction\":\"SCMP_ACT_ERRNO\""), profile.substring(0, 40));
+    String tail = profile.substring(profile.indexOf("{\"names\":[\"clone\"],\"action\":\"SCMP_ACT_ALLOW\",\"args\":[{\"index\":0,\"value\":1610612736"));
+    for (String rule :
+        List.of(
+            "{\"names\":[\"unshare\"],\"action\":\"SCMP_ACT_ALLOW\",\"args\":[{\"index\":0,\"value\":1610612736,\"valueTwo\":0,\"op\":\"SCMP_CMP_MASKED_EQ\"}]",
+            "{\"names\":[\"setns\"],\"action\":\"SCMP_ACT_ALLOW\",\"args\":[{\"index\":1,\"value\":1610612736,\"valueTwo\":0,\"op\":\"SCMP_CMP_MASKED_EQ\"}]",
+            "{\"names\":[\"mount\",\"umount2\",\"pivot_root\",\"sethostname\"],\"action\":\"SCMP_ACT_ALLOW\"",
+            "{\"names\":[\"keyctl\",\"add_key\",\"request_key\"],\"action\":\"SCMP_ACT_ERRNO\",\"errnoRet\":38")) {
+      assertTrue(tail.contains(rule), rule);
+    }
+    assertEquals(List.of("mount", "umount2", "pivot_root", "sethostname"), UserNamespaces.SECCOMP_ADDED);
   }
 
   /** No views, or a null list, is the argv every caller had before qits-3545. */

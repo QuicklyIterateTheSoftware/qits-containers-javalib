@@ -4,6 +4,7 @@ import eu.wohlben.qits.containers.driver.spec.ContainerSpec;
 import eu.wohlben.qits.containers.driver.spec.ContainersIdentifiers;
 import eu.wohlben.qits.containers.driver.spec.LabelNamespace;
 import eu.wohlben.qits.containers.driver.spec.LifecyclePolicy;
+import eu.wohlben.qits.containers.driver.spec.UserNamespaces;
 import eu.wohlben.qits.containers.driver.spec.VolumeSpec;
 import eu.wohlben.qits.containers.driver.spec.VolumeView;
 import java.util.ArrayList;
@@ -163,7 +164,8 @@ public final class DockerArgv {
         labels,
         policy,
         socketGroup,
-        views);
+        views,
+        null);
   }
 
   /**
@@ -211,8 +213,39 @@ public final class DockerArgv {
       LifecyclePolicy policy,
       String socketGroup,
       List<VolumeView> views) {
+    return create(
+        runtimeBinary, namespace, name, spec, labels, policy, socketGroup, views, null);
+  }
+
+  /**
+   * The eight-argument create, with {@code userNamespaces} (qits-3959): its flags right after
+   * the spec's {@code --cap-drop=ALL}. Null renders the same argv as the eight-argument create.
+   *
+   * @throws IllegalArgumentException when {@code userNamespaces} is given for a spec that does not
+   *     drop every capability, names no numeric uid other than 0, binds the host's docker socket,
+   *     or sets {@code no-new-privileges}
+   */
+  public static List<String> create(
+      String runtimeBinary,
+      LabelNamespace namespace,
+      String name,
+      ContainerSpec spec,
+      Map<String, String> labels,
+      LifecyclePolicy policy,
+      String socketGroup,
+      List<VolumeView> views,
+      UserNamespaces userNamespaces) {
     return render(
-        List.of("create"), runtimeBinary, namespace, name, spec, labels, policy, socketGroup, views);
+        List.of("create"),
+        runtimeBinary,
+        namespace,
+        name,
+        spec,
+        labels,
+        policy,
+        socketGroup,
+        views,
+        userNamespaces);
   }
 
   /**
@@ -220,6 +253,33 @@ public final class DockerArgv {
    * leading} is the words after the binary — {@code run -d} or {@code create} — and is everything
    * the two argvs differ by.
    */
+  /**
+   * qits-3959: a container given {@link UserNamespaces} keeps the rest of its sandbox, or it is not
+   * made: every capability dropped (the two added back are the bounding set's only), a numeric uid
+   * that is not 0 (a name could be 0 in the image), no docker socket, and no {@code no-new-privileges}, which would void the id maps.
+   */
+  private static void requireNestable(ContainerSpec spec) {
+    ContainerSpec.SecurityPosture security = spec.security();
+    if (!security.capDropAll()) {
+      throw new IllegalArgumentException(
+          "a container that makes user namespaces must drop every capability");
+    }
+    if (!spec.user().matches("[1-9][0-9]*")) {
+      throw new IllegalArgumentException(
+          "a container that makes user namespaces must run as a numeric uid that is not 0, not '"
+              + spec.user()
+              + "'");
+    }
+    if (spec.hostDockerSocket()) {
+      throw new IllegalArgumentException(
+          "a container that makes user namespaces may not bind the host's docker socket");
+    }
+    if (security.noNewPrivileges()) {
+      throw new IllegalArgumentException(
+          "a container that makes user namespaces cannot run with no-new-privileges");
+    }
+  }
+
   private static List<String> render(
       List<String> leading,
       String runtimeBinary,
@@ -229,8 +289,12 @@ public final class DockerArgv {
       Map<String, String> labels,
       LifecyclePolicy policy,
       String socketGroup,
-      List<VolumeView> views) {
+      List<VolumeView> views,
+      UserNamespaces userNamespaces) {
     ContainersIdentifiers.requireContainerName(name);
+    if (userNamespaces != null) {
+      requireNestable(spec);
+    }
     ContainersIdentifiers.requireImage(spec.image());
     ContainersIdentifiers.requireNetwork(spec.network());
 
@@ -270,7 +334,10 @@ public final class DockerArgv {
     // on qits-ci's own step containers, where the adduser/chown/su pattern could never have worked.
     if (!spec.user().isEmpty()) {
       argv.add("--user");
-      argv.add(ContainersIdentifiers.requireUser(spec.user()));
+      // qits-3959: a container that makes user namespaces names its group too, by number
+      argv.add(
+          ContainersIdentifiers.requireUser(spec.user())
+              + (userNamespaces == null ? "" : ":" + userNamespaces.gid()));
     }
     // Sorted, because the whole argv is asserted literally and a map's iteration order is not a
     // thing to assert against.
@@ -287,6 +354,15 @@ public final class DockerArgv {
     }
     if (security.capDropAll()) {
       argv.add("--cap-drop=ALL");
+    }
+    // qits-3959: see UserNamespaces. After the drop, so the bounding set ends with exactly these two.
+    if (userNamespaces != null) {
+      argv.add("--cap-add=SETGID");
+      argv.add("--cap-add=SETUID");
+      argv.add("--security-opt=seccomp=" + userNamespaces.seccompProfile());
+      if (userNamespaces.appArmorProfile() != null) {
+        argv.add("--security-opt=apparmor=" + userNamespaces.appArmorProfile());
+      }
     }
     if (security.memory() != null) {
       argv.add("--memory");
