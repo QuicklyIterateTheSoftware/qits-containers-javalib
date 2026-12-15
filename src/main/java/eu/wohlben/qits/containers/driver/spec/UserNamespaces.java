@@ -35,7 +35,8 @@ import java.util.regex.Pattern;
  *       nothing outside it;
  *   <li>{@code appArmorProfile}: docker's {@code docker-default} denies every {@code mount}, inside a
  *       user namespace too. Null renders nothing, for a host without AppArmor; on a host with it the
- *       caller names a profile loaded there that allows the mounts. Never {@code unconfined}.
+ *       caller names a profile loaded there that allows the mounts, or {@code unconfined} (the
+ *       release pipeline is the owner's trusted pipeline, owner ruling 2026-12-09).
  * </ul>
  *
  * <p>It fails closed: {@code DockerArgv.create} refuses a spec that does not drop every capability,
@@ -222,8 +223,7 @@ public record UserNamespaces(String seccompProfile, String appArmorProfile, int 
       throw new IllegalArgumentException("Invalid seccomp profile path: '" + seccompProfile + "'");
     }
     if (appArmorProfile != null
-        && (!PROFILE.matcher(appArmorProfile).matches()
-            || appArmorProfile.equalsIgnoreCase("unconfined"))) {
+        && !PROFILE.matcher(appArmorProfile).matches()) {
       throw new IllegalArgumentException("Invalid AppArmor profile: '" + appArmorProfile + "'");
     }
     if (gid <= 0) {

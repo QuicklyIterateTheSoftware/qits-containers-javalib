@@ -1800,12 +1800,13 @@ public class DockerArgvTest {
             "/x/..")) {
       assertThrows(IllegalArgumentException.class, () -> new UserNamespaces(path, null, 1), path);
     }
-    for (String profile : List.of("unconfined", "Unconfined", "", "a b", "-x", "a,b")) {
+    for (String profile : List.of("", "a b", "-x", "a,b", "x=y")) {
       assertThrows(
           IllegalArgumentException.class, () -> new UserNamespaces("/p.json", profile, 1), profile);
     }
     assertThrows(IllegalArgumentException.class, () -> new UserNamespaces("/p.json", null, 0));
     assertEquals("/state/p.json", new UserNamespaces("/state/p.json", null, 1).seccompProfile());
+    assertEquals("unconfined", new UserNamespaces("/p.json", "unconfined", 1).appArmorProfile());
   }
 
   /**
