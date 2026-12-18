@@ -138,6 +138,54 @@ public class DockerArgvTest {
   }
 
   @Test
+  public void devicesAndGroupsRenderRightAfterUserAndNothingElseMoves() {
+    List<String> argv =
+        render(
+            ciStep().device("/dev/kvm").device("/dev/dri/renderD128").groupAdd("kvm").groupAdd("109").build(),
+            LifecyclePolicy.ephemeral(null));
+    int user = argv.indexOf("--user");
+    assertEquals(
+        List.of(
+            "--device", "/dev/kvm", "--device", "/dev/dri/renderD128", "--group-add", "kvm",
+            "--group-add", "109"),
+        argv.subList(user + 2, user + 10));
+
+    List<String> without = render(ciStep().build(), LifecyclePolicy.ephemeral(null));
+    List<String> minus = new ArrayList<>(argv);
+    minus.subList(user + 2, user + 10).clear();
+    assertEquals(without, minus);
+  }
+
+  @Test
+  public void aSpecWithNoDevicesOrGroupsRendersNeitherFlag() {
+    List<String> argv = render(ciStep().build(), LifecyclePolicy.ephemeral(null));
+    assertFalse(argv.contains("--device"));
+    assertFalse(argv.contains("--group-add"), "no socket group was passed either");
+  }
+
+  @Test
+  public void devicesAndGroupsAreBelted() {
+    for (String bad : List.of("dev/kvm", "/dev/kvm:/x", "/dev/kv m", "", "-/dev/kvm")) {
+      assertThrows(IllegalArgumentException.class, () -> ciStep().device(bad).build(), bad);
+    }
+    for (String bad : List.of("-kvm", "kvm:rw", "", "KVM")) {
+      assertThrows(IllegalArgumentException.class, () -> ciStep().groupAdd(bad).build(), bad);
+    }
+  }
+
+  @Test
+  public void devicesAndGroupsAreImmutableCopiesAndDefaultEmpty() {
+    ContainerSpec.Builder b = ciStep().device("/dev/kvm").groupAdd("kvm");
+    ContainerSpec spec = b.build();
+    b.device("/dev/fuse").groupAdd("fuse");
+    assertEquals(List.of("/dev/kvm"), spec.devices());
+    assertEquals(List.of("kvm"), spec.groupAdd());
+    assertThrows(UnsupportedOperationException.class, () -> spec.devices().add("/dev/x"));
+    assertTrue(ciStep().build().devices().isEmpty());
+    assertTrue(ciStep().build().groupAdd().isEmpty());
+  }
+
+  @Test
   public void aSpecWithNoDnsRendersNoDnsFlagAtAll() {
     // The absence is the claim, as it is for --init, --user and the socket: a spec that named no
     // resolver must not silently acquire one.

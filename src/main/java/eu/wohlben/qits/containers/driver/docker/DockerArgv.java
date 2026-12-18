@@ -339,6 +339,16 @@ public final class DockerArgv {
           ContainersIdentifiers.requireUser(spec.user())
               + (userNamespaces == null ? "" : ":" + userNamespaces.gid()));
     }
+    // Host devices and supplementary groups, right after --user: they are who the first process is
+    // and what it may touch, and a device node is usable only through the group that owns it.
+    for (String device : spec.devices()) {
+      argv.add("--device");
+      argv.add(ContainersIdentifiers.requireDevicePath(device));
+    }
+    for (String group : spec.groupAdd()) {
+      argv.add("--group-add");
+      argv.add(ContainersIdentifiers.requireGroup(group));
+    }
     // Sorted, because the whole argv is asserted literally and a map's iteration order is not a
     // thing to assert against.
     for (Map.Entry<String, String> label : merged(namespace, labels, spec.extraLabels()).entrySet()) {

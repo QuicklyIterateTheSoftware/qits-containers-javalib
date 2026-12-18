@@ -36,7 +36,9 @@ public class ContainerSpecShapeTest {
           "user",
           "init",
           "dns",
-          "extraNetworks");
+          "extraNetworks",
+          "devices",
+          "groupAdd");
 
   @Test
   public void theComponentsAreFrozenInNameAndOrder() {
@@ -53,6 +55,7 @@ public class ContainerSpecShapeTest {
             + " golden test green on the release that carries it."
             + " qits-1991 added dns and extraNetworks at the end — CS's own fingerprint elision"
             + " and golden test are that release's work, tracked separately, before CS takes this"
-            + " jar.");
+            + " jar. qits-4169 added devices and groupAdd after extraNetworks; CS's fingerprint must"
+            + " null-elide both before it takes this jar.");
   }
 }

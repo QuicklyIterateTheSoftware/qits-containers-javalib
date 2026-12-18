@@ -75,6 +75,13 @@ import java.util.Set;
  *     #network} does and is NOT retried by {@code docker start}: docker records a connected
  *     network against the container rather than against the run that made it, so the membership
  *     survives a stop and a start on its own. May not repeat {@link #network} or another entry.
+ * @param devices host device paths handed to the container — {@code docker run --device <path>},
+ *     one per entry, mapped to the same path inside. Each is an absolute path checked by {@link
+ *     ContainersIdentifiers#requireDevicePath}; a device is host hardware, so like {@link
+ *     #hostDockerSocket} it is a declaration a reviewer sees rather than something assembled.
+ * @param groupAdd supplementary groups the first process joins — {@code docker run --group-add},
+ *     one per entry, a name or a numeric gid, checked by {@link
+ *     ContainersIdentifiers#requireGroup}. Usually the group that owns a {@link #devices} node.
  */
 public record ContainerSpec(
     String image,
@@ -94,7 +101,9 @@ public record ContainerSpec(
     String user,
     boolean init,
     List<String> dns,
-    List<String> extraNetworks) {
+    List<String> extraNetworks,
+    List<String> devices,
+    List<String> groupAdd) {
 
   /** A named volume of this workload's own, and where it lands inside the container. */
   public record VolumeMount(String volumeName, String containerPath) {
@@ -171,6 +180,56 @@ public record ContainerSpec(
     dns = copy(dns);
     dns.forEach(ContainersIdentifiers::requireDnsServer);
     extraNetworks = requireExtraNetworks(network, extraNetworks);
+    devices = copy(devices);
+    devices.forEach(ContainersIdentifiers::requireDevicePath);
+    groupAdd = copy(groupAdd);
+    groupAdd.forEach(ContainersIdentifiers::requireGroup);
+  }
+
+  /**
+   * The eighteen-argument constructor, as it stood before {@code devices} and {@code groupAdd}
+   * existed, kept so a positional caller still compiles. Both new components default to empty.
+   */
+  public ContainerSpec(
+      String image,
+      List<String> entrypoint,
+      List<String> args,
+      Map<String, String> env,
+      Map<String, String> extraLabels,
+      String network,
+      List<String> aliases,
+      List<String> addHosts,
+      List<VolumeMount> volumeMounts,
+      List<SharedMount> sharedMounts,
+      boolean hostDockerSocket,
+      SecurityPosture security,
+      PullPolicy pullPolicy,
+      String explicitName,
+      String user,
+      boolean init,
+      List<String> dns,
+      List<String> extraNetworks) {
+    this(
+        image,
+        entrypoint,
+        args,
+        env,
+        extraLabels,
+        network,
+        aliases,
+        addHosts,
+        volumeMounts,
+        sharedMounts,
+        hostDockerSocket,
+        security,
+        pullPolicy,
+        explicitName,
+        user,
+        init,
+        dns,
+        extraNetworks,
+        List.of(),
+        List.of());
   }
 
   /**
@@ -279,6 +338,8 @@ public record ContainerSpec(
     private boolean init;
     private final List<String> dns = new ArrayList<>();
     private final List<String> extraNetworks = new ArrayList<>();
+    private final List<String> devices = new ArrayList<>();
+    private final List<String> groupAdd = new ArrayList<>();
 
     private Builder(String image) {
       this.image = image;
@@ -377,6 +438,18 @@ public record ContainerSpec(
       return this;
     }
 
+    /** One host device path per call, mapped to the same path inside — see {@link ContainerSpec#devices}. */
+    public Builder device(String hostPath) {
+      devices.add(hostPath);
+      return this;
+    }
+
+    /** One supplementary group, a name or numeric gid, per call — see {@link ContainerSpec#groupAdd}. */
+    public Builder groupAdd(String group) {
+      groupAdd.add(group);
+      return this;
+    }
+
     public ContainerSpec build() {
       return new ContainerSpec(
           image,
@@ -396,7 +469,9 @@ public record ContainerSpec(
           user,
           init,
           dns,
-          extraNetworks);
+          extraNetworks,
+          devices,
+          groupAdd);
     }
   }
 }

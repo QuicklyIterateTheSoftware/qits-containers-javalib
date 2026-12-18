@@ -412,6 +412,22 @@ public final class ContainersIdentifiers {
   }
 
   /**
+   * A host device handed to the container — {@code docker run --device <path>}, which maps it to
+   * the same path inside. Absolute, and carrying no {@code :} or control character: a colon would
+   * open docker's {@code host:container:permissions} form and let a caller choose the mapping.
+   */
+  public static String requireDevicePath(String path) {
+    if (path == null
+        || !path.startsWith("/")
+        || path.length() > NAME_MAX * 2
+        || path.contains(":")
+        || path.chars().anyMatch(c -> Character.isISOControl(c) || Character.isWhitespace(c))) {
+      throw refuse("device path", path);
+    }
+    return path;
+  }
+
+  /**
    * One {@code --add-host} entry, {@code name:target}. Both halves are checked, because the entry is
    * one argv element and either half could otherwise carry the separator that splits it.
    */
