@@ -13,8 +13,8 @@ import java.util.regex.Pattern;
  *
  * <p><b>This is a safety setting, not a naming preference.</b> The labels under a namespace are
  * what that embedder's sweeps read to decide whether a container or a volume is its own:
- * the retired qits-containers-service's volume collection removed every dangling volume labelled {@code
- * qits.containers.managed=volume} that none of its rows claimed; no live embedder uses {@code
+ * the retired qits-containers-service's volume collection removed every dangling volume labelled
+ * {@code qits.containers.managed=volume} that none of its rows claimed; no live embedder uses {@code
  * qits.containers.} now. A second embedder on the same host that wrote its labels under another
  * embedder's namespace would hand its volumes to that embedder's sweep. So <b>never pass another
  * embedder's namespace</b>: a runner passes its own (for example {@code qits.workspaces.runner.}).

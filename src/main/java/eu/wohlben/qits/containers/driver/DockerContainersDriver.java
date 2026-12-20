@@ -642,8 +642,9 @@ public class DockerContainersDriver implements ContainersDriver {
 
   /**
    * <b>Every docker child this service spawns goes through here</b>, so the credential decision is
-   * made once: {@code DOCKER_CONFIG} points at this service's own {@code config.json} (the retired CS's
-   * {@code DockerCredentials} wrote it) when that file exists, and the deployment's environment is left
+   * made once: {@code DOCKER_CONFIG} points at this service's own {@code config.json} (the retired
+   * CS's {@code DockerCredentials} wrote it) when that file exists, and the deployment's environment
+   * is left
    * exactly as it is otherwise — which is what keeps a rollback onto the spec mounting
    * {@code /work/config} pulling (qits-879).
    */
@@ -662,7 +663,7 @@ public class DockerContainersDriver implements ContainersDriver {
   /**
    * {@code extra} plus {@code DOCKER_CONFIG=dir} when {@code dir/config.json} exists, and {@code
    * extra} untouched otherwise — the file decides, not the configuration, so an older spec that
-   * mounts its own config (a rollback) keeps pulling. the retired CS's {@code DockerConfigFile.environment},
+   * mounts its own config (a rollback) keeps pulling. The retired CS's {@code DockerConfigFile.environment},
    * byte for byte.
    */
   private static Map<String, String> environment(Map<String, String> extra, Path dir) {
