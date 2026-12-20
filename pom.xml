@@ -23,7 +23,7 @@
          <repositories> block). -->
     <groupId>eu.wohlben.qits</groupId>
     <artifactId>qits-containers-driver</artifactId>
-    <version>2026.1218.184809</version>
+    <version>2026.1220.170942</version>
     <packaging>jar</packaging>
     <name>qits-containers-driver</name>
 
