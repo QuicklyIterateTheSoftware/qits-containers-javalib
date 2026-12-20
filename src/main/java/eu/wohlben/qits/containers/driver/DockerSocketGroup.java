@@ -28,7 +28,7 @@ import org.jboss.logging.Logger;
  * which is exactly the argv this service shipped before — so nothing about a workload that does not
  * opt in can change here, whatever the host looks like.
  *
- * <p>The {@code override} the embedder passes (CS reads it from {@code
+ * <p>The {@code override} the embedder passes (the retired CS read it from {@code
  * qits.containers.docker-socket-group}) replaces the reading for the deployment whose socket is
  * reachable under a group its path does not report. Read once and cached: the socket's ownership is
  * a boot-time fact of the host, and re-stat'ing it per container start would put a filesystem call

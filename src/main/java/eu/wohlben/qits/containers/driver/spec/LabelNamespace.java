@@ -13,11 +13,11 @@ import java.util.regex.Pattern;
  *
  * <p><b>This is a safety setting, not a naming preference.</b> The labels under a namespace are
  * what that embedder's sweeps read to decide whether a container or a volume is its own:
- * qits-containers-service's volume collection removes every dangling volume labelled {@code
- * qits.containers.managed=volume} that none of its rows claims. A second embedder on the same host
- * that wrote its labels under {@code qits.containers.} would hand its volumes to that sweep. So
- * <b>never pass another embedder's namespace</b>: CS owns {@code qits.containers.}, a runner passes
- * its own (for example {@code qits.workspaces.runner.}).
+ * the retired qits-containers-service's volume collection removed every dangling volume labelled {@code
+ * qits.containers.managed=volume} that none of its rows claimed; no live embedder uses {@code
+ * qits.containers.} now. A second embedder on the same host that wrote its labels under another
+ * embedder's namespace would hand its volumes to that embedder's sweep. So <b>never pass another
+ * embedder's namespace</b>: a runner passes its own (for example {@code qits.workspaces.runner.}).
  *
  * <p><b>The prefix belt</b> is {@code ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+\.$}: at least two
  * segments and a trailing dot. Two segments, because {@code qits.} would swallow the callers' own

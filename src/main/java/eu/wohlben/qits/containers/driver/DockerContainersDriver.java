@@ -30,7 +30,7 @@ import org.jboss.logging.Logger;
  * wait. What is left here is the parsing, and the parsing is where the belts are.
  *
  * <p><b>It is constructed, never injected.</b> The runtime binary, the {@link LabelNamespace} and
- * the socket group are the embedder's to pass; an embedder that runs a container (CS) produces it
+ * the socket group are the embedder's to pass; an embedder that runs a container produces it
  * from its own configuration, and nothing here reads a config file.
  *
  * <h4>Docker not answering is not the same statement as docker having no such container</h4>
@@ -642,8 +642,8 @@ public class DockerContainersDriver implements ContainersDriver {
 
   /**
    * <b>Every docker child this service spawns goes through here</b>, so the credential decision is
-   * made once: {@code DOCKER_CONFIG} points at this service's own {@code config.json} (CS's
-   * {@code DockerCredentials} writes it) when that file exists, and the deployment's environment is left
+   * made once: {@code DOCKER_CONFIG} points at this service's own {@code config.json} (the retired CS's
+   * {@code DockerCredentials} wrote it) when that file exists, and the deployment's environment is left
    * exactly as it is otherwise — which is what keeps a rollback onto the spec mounting
    * {@code /work/config} pulling (qits-879).
    */
@@ -662,7 +662,7 @@ public class DockerContainersDriver implements ContainersDriver {
   /**
    * {@code extra} plus {@code DOCKER_CONFIG=dir} when {@code dir/config.json} exists, and {@code
    * extra} untouched otherwise — the file decides, not the configuration, so an older spec that
-   * mounts its own config (a rollback) keeps pulling. CS's {@code DockerConfigFile.environment},
+   * mounts its own config (a rollback) keeps pulling. the retired CS's {@code DockerConfigFile.environment},
    * byte for byte.
    */
   private static Map<String, String> environment(Map<String, String> extra, Path dir) {

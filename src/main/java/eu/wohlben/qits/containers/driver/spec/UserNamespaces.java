@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
  * image inside it (qits-3959). The system runner gives it to a release request's container that
  * asks for its own image builder, so a release run builds its images in its own lease.
  *
- * <p><b>Not part of {@link ContainerSpec}</b>, because that record is frozen (CS's {@code
+ * <p><b>Not part of {@link ContainerSpec}</b>, because that record is frozen (the retired CS's {@code
  * spec_hash}). The caller passes it beside the spec to {@code DockerArgv.create}, as it passes
  * {@link VolumeView}s; null is none.
  *

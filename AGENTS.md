@@ -9,23 +9,23 @@ the jar.
   runner is a static musl binary. A bean annotation here would either do nothing or drag a container
   into every embedder. Configuration arrives through constructors.
 - **No Jackson, no `@RegisterForReflection`.** Nothing here serialises. Whoever stores or sends a
-  spec owns that format and its reflection: CS keeps `SpecFingerprint` (the `spec_hash`) and
+  spec owns that format and its reflection: the retired CS kept `SpecFingerprint` (the `spec_hash`) and
   `SpecReflection`. Moving either here would make one embedder's wire format everybody's.
 - **No config file** (`microprofile-config.properties`, `beans.xml`). A default shipped in a jar is a
   setting nobody chose; the runtime binary, the label namespace and the socket group are the
   embedder's to pass.
-- **Runtime dependency: `jboss-logging` only.** CS's log lines are written through this jar and must
-  stay byte-identical. `./mvnw dependency:tree` shows exactly one compile-scope dependency; keep it
+- **Runtime dependency: `jboss-logging` only.** Embedders' log lines are written through this jar and
+  should stay byte-identical. `./mvnw dependency:tree` shows exactly one compile-scope dependency; keep it
   that way. `quarkus-bom` is imported in `dependencyManagement` only, for version alignment.
 
 ## The rules that bite
 
-- **`ContainerSpec` is frozen** (`ContainerSpecShapeTest`). CS's `SpecFingerprintGoldenTest` decides
-  every stored `spec_hash`; a new component must be null-elided in CS's fingerprint first.
-- **The label namespace is never hard-coded.** No `qits.containers.` literal in main sources: it is
-  CS's `LabelNamespace`, passed in like anybody else's.
-- **Belts keep their wording.** Refusal messages reach CS's HTTP answers and logs; changing one is a
-  behaviour change for CS.
+- **`ContainerSpec` is frozen** (`ContainerSpecShapeTest`). The retired CS's `SpecFingerprintGoldenTest` decided
+  every stored `spec_hash`; a new component must be null-elided in any stored fingerprint first.
+- **The label namespace is never hard-coded.** No `qits.containers.` literal in main sources: it was
+  the retired CS's `LabelNamespace`, and every embedder passes its own.
+- **Belts keep their wording.** Refusal messages reach embedders' HTTP answers and logs; changing one is a
+  behaviour change for them.
 - **`SwarmArgv`'s flag order is qits-deployments-service's.** `SwarmArgvTest` copies its expected
   argvs from that service; reordering a flag is a changed command on every deployment it issues.
   `SwarmIdentifiers` belts may never be narrower than what that service renders today.
@@ -48,7 +48,7 @@ the jar.
   program's tests; a changed element is a changed command on every bootstrap.
 - **`ContainerProcess.stream` keeps nothing.** Lines go to the caller's callback raw, so the bound is
   the caller's; never add a capture to it — use `run` for a bounded capture.
-- **Packages stay under `eu.wohlben.qits.containers.driver`.** No split package with CS.
+- **Packages stay under `eu.wohlben.qits.containers.driver`.** No split package with the retired CS.
 - **Tests are plain JUnit 5 and need no docker.**
 
 ## Building
