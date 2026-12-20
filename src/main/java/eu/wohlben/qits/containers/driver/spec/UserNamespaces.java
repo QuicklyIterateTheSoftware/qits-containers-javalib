@@ -8,8 +8,8 @@ import java.util.regex.Pattern;
  * asks for its own image builder, so a release run builds its images in its own lease.
  *
  * <p><b>Not part of {@link ContainerSpec}</b>, because that record is frozen (the retired
- * CS's {@code spec_hash}). The caller passes it beside the spec to {@code DockerArgv.create}, as it passes
- * {@link VolumeView}s; null is none.
+ * CS's {@code spec_hash}). The caller passes it beside the spec to {@code DockerArgv.create}, as it
+ * passes {@link VolumeView}s; null is none.
  *
  * <p>It renders {@code --user <uid>:<gid>} in place of the spec's {@code --user <uid>}, and right
  * after the spec's {@code --cap-drop=ALL}:

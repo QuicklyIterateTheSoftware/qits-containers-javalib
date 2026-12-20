@@ -19,9 +19,8 @@ import java.util.regex.Pattern;
  *
  * <ol>
  *   <li>{@link Keep#IN_USE} — a container references it, running or not.
- *   <li>{@link Keep#PROTECTED} — the embedder's own records name it (for example a live row in
- *       its own
- *       table, reported {@code live-row}).
+ *   <li>{@link Keep#PROTECTED} — the embedder's own records name it (for example a live row in its
+ *       own table, reported {@code live-row}).
  *   <li>{@link Keep#PINNED} — a reference in {@code pins} names it, or a tag matches one of {@code
  *       pinPrefixes}.
  *   <li>{@link Keep#TOO_YOUNG} — created after {@code youngest}. It protects an image a CI step has
